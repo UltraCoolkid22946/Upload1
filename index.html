@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ollama Chef</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <h1>Ollama Chef🧑‍🍳</h1>
+    <div id="input-container">
+      <label>Ingredients:<br />
+        <input type="text" id="ingredients" placeholder="e.g. chicken, rice, broccoli" style="width: 300px;" />
+      </label>
+      <br /><br />
+      <label>Diet Restrictions:<br />
+        <input type="text" id="diet" placeholder="e.g. gluten-free, vegan" style="width: 300px;" />
+      </label>
+      <br /><br />
+      <label>Goal:<br />
+        <input type="text" id="goal" placeholder="e.g. high protein, high carbs" style="width: 300px;" />
+      </label>
+      <br /><br />
+      <button id="generateBtn">Generate Dish</button>
+    </div>
+    <div id="result" style="margin-top: 30px; white-space: pre-wrap;"><img src="review.png" height="150px"></div>
+    <script>
+      document.getElementById('generateBtn').onclick = async function() {
+        const ingredients = document.getElementById('ingredients').value;
+        const diet = document.getElementById('diet').value;
+        const goal = document.getElementById('goal').value;
+        const prompt = `Create a dish using these ingredients: ${ingredients}. Diet restrictions: ${diet}. Goal: ${goal}. Please include the recipe and all nutrition facts.`;
+        document.getElementById('result').textContent = 'Generating...';
+        try {
+          const response = await fetch("http://localhost:11434/api/generate", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: "llama3.1:8b", // Replace with your specific model if different
+              prompt: prompt,
+            }),
+          });
+          if (!response.body) throw new Error('No response body');
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let resultText = '';
+          let buffer = '';
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            let lines = buffer.split('\n');
+            buffer = lines.pop(); // last line may be incomplete
+            for (const line of lines) {
+              if (line.trim() === '') continue;
+              try {
+                const json = JSON.parse(line);
+                if (json.response) {
+                  resultText += json.response;
+                  document.getElementById('result').textContent = resultText;
+                }
+              } catch (e) {
+                // Ignore lines that can't be parsed
+              }
+            }
+          }
+          // Handle any remaining buffer
+          if (buffer.trim() !== '') {
+            try {
+              const json = JSON.parse(buffer);
+              if (json.response) {
+                resultText += json.response;
+              }
+            } catch (e) {}
+          }
+          document.getElementById('result').textContent = resultText || 'No response.';
+        } catch (error) {
+          document.getElementById('result').textContent = 'Error: ' + error;
+        }
+      };
+    </script>
+  </body>
+</html>
